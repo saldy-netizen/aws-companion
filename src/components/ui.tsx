@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { AlertTriangle, CircleAlert } from 'lucide-react';
+import { AlertTriangle, ChevronDown, CircleAlert } from 'lucide-react';
 import type { Issue } from '../lib/sensor';
 
 export function Segmented<T extends string>({ value, options, onChange, className = '' }: {
@@ -85,18 +85,21 @@ export function TextInput(p: React.InputHTMLAttributes<HTMLInputElement>) {
 
 export function Select<T extends string | number>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   return (
-    <select
-      className="input-base min-w-0 max-w-full appearance-none truncate bg-no-repeat pr-7"
-      value={String(value)}
-      onChange={(e) => {
-        const o = options.find((x) => String(x.value) === e.target.value)!;
-        onChange(o.value);
-      }}
-    >
-      {options.map((o) => (
-        <option key={String(o.value)} value={String(o.value)}>{o.label}</option>
-      ))}
-    </select>
+    <div className="relative min-w-0">
+      <select
+        className="input-base min-w-0 max-w-full appearance-none truncate bg-no-repeat pr-8"
+        value={String(value)}
+        onChange={(e) => {
+          const o = options.find((x) => String(x.value) === e.target.value)!;
+          onChange(o.value);
+        }}
+      >
+        {options.map((o) => (
+          <option key={String(o.value)} value={String(o.value)} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">{o.label}</option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+    </div>
   );
 }
 

@@ -7,7 +7,7 @@ export interface V43bPreset {
   category: string;
   label: string;
   model: string;
-  pdfPage: number;
+  pdfPage?: number;
   stationScope: 'digitalisasi' | 'maritim' | 'both';
   spec: Partial<SensorSpec>;
   defaultStats: Stat[];
@@ -344,6 +344,35 @@ export const V43B_PRESETS: V43bPreset[] = [
     wireNotes: [
       'Tukar posisi kabel Tx dan Rx jika data tekanan tidak tampil.',
       'Pastikan port RS232 PTB330 sudah diseting 9600 8N1, SMODE RUN, dan INTV 1 s lewat kabel service port Termite (Hal. 12–13).',
+    ],
+  },
+  {
+    id: 'rmy_61302v',
+    category: 'Tekanan Udara',
+    label: 'Barometer R.M. Young 61302V (0–5 V)',
+    model: 'R.M. Young 61302V',
+    stationScope: 'both',
+    preferredPin: { kind: 'se', n: 4 },
+    defaultStats: ['Average'],
+    spec: {
+      varName: 'PA_meas',
+      output: 'se',
+      vPreset: '5000',
+      yMin: 500,
+      yMax: 1100,
+      unit: 'hPa',
+      postFormula: 'PA = Round(PA_meas,1)',
+    },
+    wireRows: (pin, gnd) => [
+      { wire: 'Kabel Hijau / Green (VOUT/TX)', terminal: `Terminal ${pin}` },
+      { wire: 'Kabel Merah / Red (PWR)', terminal: 'Terminal 12V' },
+      { wire: 'Kabel Hitam / Black (PWR Ground)', terminal: 'Terminal G' },
+      { wire: 'Kabel Putih / White (Ref)', terminal: `Terminal ${gnd}` },
+      { wire: 'Kabel Bening / Clear (Ref)', terminal: `Terminal ${gnd}` },
+    ],
+    wireNotes: [
+      'Output analog 0–5 VDC untuk rentang 500–1100 hPa (Multiplier = 0.12, Offset = 500 pada range mV5000).',
+      'Alokasi standar di CR1000X menggunakan SE4 (SE04).',
     ],
   },
   {

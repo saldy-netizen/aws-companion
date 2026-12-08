@@ -202,9 +202,9 @@ export default function Mode2({ onOpenGuide }: { onOpenGuide?: (page: number) =>
                       <div className="truncate text-sm font-semibold text-zinc-900 dark:text-white">{s.label} <span className="font-mono text-xs font-normal text-zinc-500">{s.spec.varName}</span></div>
                       <div className="truncate text-xs text-zinc-500">{outputLabel(s.spec)}{s.enabled && a ? ` · ${pinLabel(logger, a.kind, a.n)}` : ''}{c && !(s.spec.output === 'ma' && s.spec.maMode === 'rg') ? ` · Mult ${+c.mult.toFixed(6)}` : ''}</div>
                     </button>
-                    {preset && onOpenGuide && (
+                    {preset?.pdfPage && onOpenGuide && (
                       <button
-                        onClick={() => onOpenGuide(preset.pdfPage)}
+                        onClick={() => onOpenGuide(preset.pdfPage!)}
                         title={`Lihat di Panduan Pengkabelan (Halaman ${preset.pdfPage})`}
                         className="inline-flex shrink-0 items-center gap-1 rounded-md bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 hover:bg-blue-500/20 dark:text-sky-300"
                       >

@@ -91,15 +91,15 @@ export function SensorSpecForm({
               { value: '', label: '— Atur manual sesuai datasheet —' },
               ...V43B_PRESETS.map((p) => ({
                 value: p.id,
-                label: `[${p.category}] ${p.label} (Hal. ${p.pdfPage})`,
+                label: p.pdfPage ? `[${p.category}] ${p.label} (Hal. ${p.pdfPage})` : `[${p.category}] ${p.label}`,
               })),
             ]}
           />
         </Field>
-        {activePreset && onOpenGuide && (
+        {activePreset?.pdfPage && onOpenGuide && (
           <button
             type="button"
-            onClick={() => onOpenGuide(activePreset.pdfPage)}
+            onClick={() => onOpenGuide(activePreset.pdfPage!)}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:underline dark:text-sky-400"
           >
             <BookOpen className="h-3.5 w-3.5" />

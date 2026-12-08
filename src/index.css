@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { min-height: 100%; }
+@media (min-width: 1024px) {
+  html, body, #root { height: 100%; }
+}
+body {
+  overflow-x: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", sans-serif;
+  background: radial-gradient(1200px 700px at 10% 0%, #a5b4fc 0%, transparent 60%),
+              radial-gradient(900px 600px at 100% 100%, #f9a8d4 0%, transparent 55%),
+              linear-gradient(135deg, #c7d2fe, #bae6fd);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+html.dark body {
+  background: radial-gradient(1200px 700px at 10% 0%, #312e81 0%, transparent 60%),
+              radial-gradient(900px 600px at 100% 100%, #581c87 0%, transparent 55%),
+              linear-gradient(135deg, #0f172a, #1e1b4b);
+  background-attachment: fixed;
+}
+
+* { scrollbar-width: thin; scrollbar-color: rgba(120,120,128,.4) transparent; }
+::selection { background: rgba(10,132,255,.3); }
+
+.input-base {
+  @apply w-full rounded-lg border border-black/10 bg-white/80 px-3 py-1.5 text-sm text-zinc-900 outline-none transition
+         focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 dark:border-white/10 dark:bg-white/5 dark:text-zinc-100;
+}
+
+@media print {
+  .no-print { display: none !important; }
+  .print-reset { height: auto !important; max-height: none !important; overflow: visible !important; position: static !important;
+                 box-shadow: none !important; border: none !important; background: #fff !important; padding: 0 !important; margin: 0 !important; display: block !important; }
+  .print-area, .print-area * { color: #000 !important; background: transparent !important; border-color: #999 !important; }
+  body { background: #fff !important; }
+}

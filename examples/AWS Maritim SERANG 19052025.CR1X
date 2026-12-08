@@ -1,0 +1,627 @@
+'*****************************************************************************************
+'CR1000X Datalogger Series
+'date of modification : 22/09/2022
+'program author       : irm, bmkg
+'programmer           : Ahmad Furqon
+'keterangan           : AWS Maritim SERANG
+'*****************************************************************************************
+
+'WIRING DIAGRAM ##########################################################################
+'+=============+=================+==================+
+'| Wire Colour | Function       | CR1000X Connection|
+'+=============+=================+==================+
+'| WIND SENSOR (Anemometer)                         |
+'+-------------+-----------------+------------------+
+'| RM.Young - 05103 Wind Monitor (Marine)           |
+'+-------------+-----------------+------------------+
+'| Merah       | Wind Spd Sig.   | P1               |
+'| Clear       | Wind Spd Ref.   | AG               |
+'| Hijau       | Wind Dir Sig.   | SE5              |
+'| Putih       | Wind Dir Excite | VX2              |
+'| Hitam       | Wind Dir Ref.   | AG               |
+'+-------------+-----------------+------------------+
+'| RM.Young - Wind Ultrasonic                       |
+'+-------------+-----------------+------------------+
+'| Green       | Wind Output     | SE7               |
+'| White       | Dir Output      | SE8               |
+'| Brown       | A Ground        | AG               |
+'| Yellow      | +12 V           | 12 V             |
+'| Gray        | Ground          | G                |
+'+=============+=================+==================+
+'+=============+=================+==================+
+'| TEMP & RH SENSOR                                 |
+'+-------------+-----------------+------------------+
+'| Vaisala - HMP 155A                               |
+'+-------------+-----------------+------------------+
+'| White       | Temp Sig.       | SE1              |
+'| Yellow      | RH   Sig.       | SE2              |
+'| Green       | Signal Ref      | AG               |
+'| Blue        | Power           | 12V              |
+'| Red         | Power Ground    | G                |
+'+=============+=================+==================+
+'| PRESSURE SENSOR (Barometer)                      |
+'+-------------+-----------------+------------------+
+'| RM. Young - 61302V                               |
+'+-------------+-----------------+------------------+
+'| Green       | VOUT/TX         | SE3              |
+'| Red         | PWR             | 12V              |
+'| Black       | PWR Ground      | G                |
+'| White       | Ref             | AG               |
+'+=============+=================+==================+
+'| SOLAR RADIATION (Pyranometer)                    |
+'+-------------+-----------------+------------------+
+'| Kipp&Zonen - SP Lite 2                           |
+'+-------------+-----------------+------------------+
+'| Red         | Signal          | Diff3(H)         |
+'| Blue        | Signal Ref      | Diff3(L)         |
+'| Black       | Signal GND      | AG               |
+'+=============+=================+==================+
+'| RAIN GAUGE SENSOR                                |
+'+-------------+-----------------+------------------+
+'| Tipping Bucket                                   |
+'+-------------+-----------------+------------------+
+'| Red         | Signal          | P2               |
+'| Black       | Signal Return   | G                |
+'+=============+=================+==================+
+'| WATER LEVEL SENSOR                               |
+'+-------------+-----------------+------------------+
+'| Campbell - CS475                                 |
+'+-------------+-----------------+------------------+
+'| Merah       | PWR +           | 12V              |
+'| Hitam       | PWR -           | G                |
+'| Putih       | Output          | C3               |
+'| Clear       | PWR Ground      | G                |
+'+=============+=================+==================+
+'| Campbell - SR50A                                 |
+'+-------------+-----------------+------------------+
+'| Merah       | PWR +           | 12V              |
+'| Hitam       | PWR -           | G                |
+'| Putih       | Output          | RX               |
+'| Hijau       | Sensor Enable   | TX               |
+'| Clear       | PWR Ground      | G                |
+'+-------------+-----------------+------------------+
+'| VEGAPULS - C21                                 |
+'+-------------+-----------------+------------------+
+'| Coklat      | PWR +           | 12V              |
+'| Biru        | 4-20mA          | RG1              |
+'+-------------+-----------------+------------------+
+'| WATER TEMP SENSOR                                |
+'+-------------+-----------------+------------------+
+'| Campbell - 109                                   |
+'+-------------+-----------------+------------------+
+'| Black       | WT Excite       | VX1              |
+'| Red         | VOUT            | SE4              |
+'| Purple      | Signal GND      | AG               |
+'| Clear       | Shield          | AG               |
+'+-------------+-----------------+------------------+
+'| VAISALA - QMT110                                 |
+'+-------------+-----------------+------------------+
+'| Brown       | 4WB             | Diff5L           |
+'| Blue        | 4WB             | AG               |
+'| White       | 4WB             | Diff6H           |
+'| Black       | 4WB             | Diff6L           |
+'+=============+=================+==================+
+
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' P U B L I C ,   U N I T ,   D A N   D I M E N S I
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+'LOGGER
+'------
+Public PTemp             'Internal pannel temperature
+Public batt_volt         'Battery voltage
+
+Public CH200Data(9)
+Alias CH200Data(1)=BattV
+Alias CH200Data(2)=BattI
+Alias CH200Data(3)=LoadI
+Alias CH200Data(4)=ChgInV
+Alias CH200Data(5)=ChgInI
+Alias CH200Data(6)=ChgTempC
+Alias CH200Data(7)=ChgState
+Alias CH200Data(8)=ChgSource
+Alias CH200Data(9)=ChkBatt
+
+Units BattV=V
+Units BattI=A
+Units LoadI=A
+Units ChgInV=V
+Units ChgInI=A
+Units ChgTempC=Deg C
+Units ChgState=code
+Units ChgSource=code
+Units ChkBatt=code
+
+Public power(9)
+Public powerdata As String * 1024
+Public powerdata1 As String * 512
+Public powerdata2 As String * 512
+Public powerdata3 As String * 512
+Public influx_HTTP_Response_power As String * 100
+
+Public avbattv_out As String
+Public avbatti_out As String
+Public avloadi_out As String
+Public avchginv_out As String
+Public avchgini_out As String
+Public avchgtempc_out As String
+Public avchgstate_out As String
+Public avchgsource_out As String
+Public avchkbatt_out As String
+
+'WIND SENSOR
+'-----------
+Public WS_meas           'Wind speed dari sensor
+Public WD_meas           'Wind direction dari sensor
+Public WS_knot           'Formula konversi m/s ke knots
+
+Units WS_meas = m/s      'm/s satuan dari pembacaan sensor
+Units WD_meas = deg      'degrees satuan dari pembacaan sensor
+Units WS_knot = knots    'knots satuan hasil konversi
+
+'TEMP & RH SENSOR
+'----------------
+Public TA_meas           'Temperature dari sensor
+Public RH_meas           'Relative Humidity dari sensor
+Public DP_meas           'Dew Point hasil perhitungan dari input Temp dan RH
+
+Units TA_meas = degC     '
+Units RH_meas = %        '
+Units DP_meas = degC     '
+
+'PRESSURE SENSOR
+'---------------
+Public PA_meas           'Barometer dari sensor
+Units PA_meas = mbar
+
+'SOLAR RADIATION SENSOR
+'----------------------
+Public SR_meas           'Solar Radiation dari sensor
+Public SR_LamaSinar_Sec
+Public SR_LamaSinar_Hour
+Public NR_meas
+
+Units SR_meas = W/m2
+Units SR_LamaSinar_Sec = detik
+Units SR_LamaSinar_Hour = jam
+
+'RAIN GAUGE SENSOR
+'-----------------
+Public PR_meas           'Hujan dari sensor (sesaat)
+Public PR_meas_Total     'Formula total hujan 24 jam
+
+Units PR_meas = mm       '
+Units PR_meas_Total = mm '
+
+'WATER LEVEL SENSOR
+'------------------
+'Public WL_meas           'Water Level dari sensor
+Public WL_Total          'Formula WL sesuai dengan nilai PASUT Dehidros TNI-AL
+Public Cur_SE
+Units WL_Total = m       '
+Units WL_meas = m        '
+
+Public CS475(6)
+Alias CS475(1)=tes
+Alias CS475(2)=WL_meas
+Alias CS475(3)=Outliers1
+Alias CS475(4)=Good_Meas1
+Alias CS475(5)=BattV_CS475A1
+Alias CS475(6)=Error_Code1
+
+'WATER TEMP SENSOR
+'-----------------
+Public WT_meas           'Water Temperature
+Units WT_meas = degC     '
+Public WT_RsRo
+'Public WT_Rs
+'DATA OUTPUT
+'-----------
+Public AWSC_HTTP_Header As String * 250
+Public AWSC_HTTP_Response As String * 100
+Public AWSC_get_success
+Public AWSC_Send_Data As String * 250
+Public AWSCdatetime As String
+Public AWSRdatetime As String
+Public menitan_out (22)
+Public AWSR_HTTP_Header As String * 250
+Public AWSR_HTTP_Response As String * 100
+Public AWSR_get_success
+Public AWSR_urls As String * 250
+Public AWSR_Send_Data As String * 250
+
+Public time (9)
+Public days As String, months As String, years As String
+Public hours As String, minutes As String, seconds As String
+Public avTA_out As String
+Public avRH_out As String
+Public avPA_out As String
+Public avSR_out As String
+Public avWT_out As String
+'Public avWL_out As String
+Public avWL_Total As String
+Public avWS_out As String
+Public avWS_Knot_out As String
+Public avWSmax_Knot_out As String
+Public avWD_out As String
+Public tot_ch_out As String
+Public avWSmax_out As String
+Public avTAmax_out As String
+Public avTAmin_out As String
+Public avSRmax_out As String
+
+Public DataTrigger As Boolean
+Public DataTrigger2 As Boolean
+Public NTPTrigger As Boolean
+
+Public SN_logger As String
+Public OS_Version As String
+Public Prog_Name As String
+Public Lithium_Battery
+Units Lithium_Battery = V
+
+Const AWSC_Code	       = "STA2080"
+Const Nama_Stasiun     = "AWS Maritim Serang"
+Const Provinsi         = "Banten"
+Const Nomor_Kartu      = "085153554025"
+Const Modem            = "InHand IR302"
+Const IPModem          = "192.168.2.1"    'diisi berdasarkan alamat ip modem default
+Const Time_update      = "ntp.bmkg.go.id"
+
+'Konfigurasi Altitude, Sensor Level, Long, Lat
+Const LONGITUDE        = 101.173955
+Const LATITUDE         = -3.69592777
+
+Public dataString As String * 1024
+Public dataString1 As String * 512
+Public dataString2 As String * 512
+Public dataString3 As String * 512
+Public dataString4 As String * 512
+Const serverUrl = "http://202.90.199.132:8086/api/v2/write?org=IRM&bucket=aws_monitoring&precision=ns"
+Const authHeader = "Authorization: Token rPELUoUoPrPrMaQia1TJxfCpEFMpjY95xmJQnL7fzAgU3MQzt7jmr7x47XSbmav9Hlz_RneNAMgWsHt6cwvO0g=="
+Public influx_HTTP_Response As String * 100
+
+Const OffsetSince1990 = 631152000
+Public TimeSince1990 As Long
+Public UnixTimestamp As Long
+Public NanosecondTimestamp As String * 20
+
+'MULTIPLIER & OFFSET
+'-------------------
+'Dim SR_Sensitivitas
+'Dim SR_Multiplier
+
+Dim PR_Pertip
+Dim PR_Multiplier
+
+Const idaws = "STA2080"
+Const id = "3000000016"
+
+Const CRLF=CHR(13)+CHR(10)
+
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' T A B E L
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+'TABEL MENIT =============================================================================
+DataTable (Menitan,1,-1)
+  DataInterval (0,1,Min,10)
+  Average (1,TA_meas,FP2,False)
+  Average (1,RH_meas,FP2,False)
+  Average (1,PA_meas,IEEE4,False)
+  Average (1,SR_meas,FP2,False)
+  WindVector (1,WS_meas,WD_meas,IEEE4,0,0,0,0)
+  FieldNames("WS_ms_S_WVT,WindDir_D1_WVT,WindDir_SD1_WVT")
+  Average (1,WT_meas,IEEE4,False)
+  Average (1,WL_meas,IEEE4,False)
+  Average (1,WL_Total,IEEE4,False)
+  Sample (1,PR_meas,FP2)
+  Sample (1,PR_meas_Total,FP2)
+  Average (1,WS_knot,IEEE4,False)
+  Average (1,DP_meas,FP2,False)
+  Maximum (1,WS_meas,IEEE4,False,False)
+  Maximum (1,WS_knot,IEEE4,False,False)
+  Maximum (1,TA_meas,FP2,False,False)
+  Minimum (1,TA_meas,FP2,False,True)
+  Maximum (1,SR_meas,FP2,False,False)
+EndTable
+
+DataTable(PowerCondition,True,-1)
+  DataInterval(0,1,Min,10)
+  Average(1,BattV,FP2,False)                  '1
+  Average(1,BattI,FP2,False)                  '2
+  Average(1,LoadI,FP2,False)                  '3
+  Average(1,ChgInV,FP2,False)                 '4
+  Average(1,ChgInI,FP2,False)                 '5
+  Average(1,ChgTempC,FP2,False)               '6
+  Sample(1,ChgState,FP2,False)                '7
+  Sample(1,ChgSource,FP2,False)               '8
+  Sample(1,ChkBatt,FP2,False)                 '9
+EndTable
+
+
+'Const OUTPUTRS = ComRS232
+'#########################################################################################
+'##############################  P R O G R A M   U T A M A  ##############################
+'#########################################################################################
+
+BeginProg
+
+  '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+  ' L O G G E R
+  '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+  '1. OPEN PORT COM
+  '----------------
+  SerialOpen (ComRS232,9600,0,0,100)
+  SerialOpen (ComC1,9600,0,0,100)
+  'SerialOpen (ComC3,9600,0,0,100)
+  'SerialOpen (ComC5,9600,0,0,100)
+  'SerialOpen (ComC7,9600,0,0,100)
+
+  '2. SET WAKTU PENGULANGAN PEMBACAAN PROGRAM
+  '------------------------------------------
+  Const scan_rate =10          'Kecepatan pengulangan
+  Scan(scan_rate,Sec,3,0)   'Start scan
+
+    '3. PEMECAHAN UNSUR WAKTU
+    '------------------------
+    RealTime (time())
+    days = FormatFloat (time(3),"%02.0f")
+    months = FormatFloat (time(2),"%02.0f")
+    years = FormatFloat (time(1),"%02.0f")
+    hours = FormatFloat (time(4),"%02.0f")
+    minutes = FormatFloat (time(5),"%02.0f")
+    seconds = FormatFloat (time(6),"%02.0f")
+
+    TimeSince1990 = Status.TimeStamp   ' Waktu sejak 1990
+    UnixTimestamp = TimeSince1990 + OffsetSince1990
+    NanosecondTimestamp = UnixTimestamp & "000000000"  ' Menambahkan 9 digit untuk nanosecond
+
+
+    SN_logger        = status.SerialNumber
+    OS_Version       = status.OSVersion
+    Prog_Name        = status.ProgName
+    Lithium_Battery  = status.LithiumBattery
+    Lithium_Battery  = Round (Lithium_Battery,1)
+
+    '4. LAIN-LAIN
+    '------------
+    PanelTemp (PTemp,250)
+    Battery (batt_volt)
+
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' W I N D
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+    '2. SENSOR
+    '---------
+    ''WIND SPEED
+    'PulseCount (WS_meas,1,U10,5,1,0.75,0.2)
+    PulseCount (WS_meas,1,P2,5,1,0.098,0)
+    ''WIND DIRECTION
+    'BrHalf(WD_meas,1,mV5000,U12,U8,1,2500,True ,0,_50Hz,352,0)
+
+    '020C Wind Direction Sensor measurement 'WD_meas'
+    'VoltSe(WD_meas,1,mV5000,7,True,20000,60,0.072,0)
+    BrHalf(WD_meas,1,AutoRange,8,Vx2,1,2500,True ,0,_50Hz,355,0)
+    If WD_meas>=360 OR WD_meas<0 Then WD_meas=0
+    '27106T Wind Speed Sensor measurements 'WS_meas'
+    'VoltSe(WS_meas,1,mV5000,8,True,0,60,0.019937,-0.05976)
+    '3. Formula tambahan
+    '-------------------
+    'Filter
+    If WS_meas <= 0.2 Then WS_meas = 0  'jika output nilai default, dijadikan 0 (nol)
+    If WD_meas >= 360 OR WD_meas <0 Then WD_meas = 0 'Correction for wind direction.
+
+    'Konversi m/s ke knots
+    WS_knot = WS_meas * 1.942 ' convert m/s to knots
+
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' T E M P   &   R H
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ''Temp
+    VoltDiff (TA_meas,1,mV5000,1,False,0,60,0.1,-39.8)
+    If TA_meas=NAN Then TA_meas=0
+    ''RH
+    VoltDiff (RH_meas,1,mV5000,2,False,0,60,0.1,0)
+    If RH_meas<0 Then RH_meas=0
+    If RH_meas>100 AND RH_meas<108 Then RH_meas=100
+    If RH_meas=NAN Then RH_meas=0
+
+    ''Dew point
+    DewPoint (DP_meas,TA_meas,RH_meas)
+
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' P R E S S U R E
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+    'VoltSe (PA_meas,1,mV5000,7,True,0,60,0.239891029331147,497.40)
+    'VoltSe (PA_meas,1,mV5000,7,True,0,60,0.239891029331147,499.8)
+    VoltSe (PA_meas,1,mV5000,7,True,0,60,0.24,500)
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' S O L A R   R A D I A T I O N
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+    'Input sensitifitas sensor
+    'SR_Sensitivitas= 69  'microV/W.m-2
+
+    'Hitung Multiplier
+    'SR_Multiplier=1000/SR_Sensitivitas
+
+    'Baca Data Sensor
+    VoltDiff(SR_meas,1,AutoRange,3,True,0,50,14.225,0)
+    If SR_meas < 0.5 Then SR_meas = 0
+
+    'Konter lama penyinaran matahari
+    If = SR_meas >= 120 Then SR_LamaSinar_Sec = SR_LamaSinar_Sec + 1
+
+    'Konversi ke jam
+    SR_LamaSinar_Hour=SR_LamaSinar_Sec /360
+    NR_meas = 0
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' R A I N
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+    '+-------+-----------------+
+    '| Input |     Pertip      |
+    '+-------+-----------------+
+    '|   1   | 0.1 mm          |
+    '|   2   | 0.2 mm          |
+    '|   3   | 0.5 mm          |
+    '+-------+-----------------+
+
+    'Input pertip sensor (lihat tabel atas)
+    PR_Pertip = 1
+
+    'Seting Multiplier Sesuai Tip
+    If PR_Pertip = 1 Then PR_Multiplier = 0.1
+    If PR_Pertip = 2 Then PR_Multiplier = 0.2
+    If PR_Pertip = 3 Then PR_Multiplier = 0.5
+
+    'Baca Data Sensor
+    PulseCount (PR_meas,1,P1,1,0,0.1,0)
+
+    'Hujan Total
+    PR_meas_Total = PR_meas + PR_meas_Total  'Penjumlahan jurah hujan
+
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' W A T E R   L E V E L
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+    'SDI12Recorder(CS475(),C3,"0","C!",1,0)
+    CurrentSE(Cur_SE,1,mv200,RG1,True,0,60,1,0)
+    'WL = Cur_SE * -2.1875 + 43.75
+    WL_meas = Cur_SE * -2.1875 + 43.75
+    WL_Total = 3.65 - WL_meas
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' W A T E R   T E M P
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+    'Therm107(WT_meas,1,U7,U11,0,_50Hz,1.0,0.3)
+    BrHalf4W(WT_RsRo,1,mV5000,mV5000,5,Vx3,1,2500,True,True,0,250,1.0,0)
+    PRTCalc(WT_meas,1,WT_RsRo,0,1.0,0)
+    WT_meas = Round(WT_meas,1)
+    WT_meas = Round(WT_meas,1)
+
+    SDI12Recorder(CH200Data(),C7,"0","MC!",1,0,-1)
+
+    'KIRIM DATA KE TABEL #################################################################
+    CallTable Menitan
+    CallTable PowerCondition
+    'SETING RESET ########################################################################
+    'Reset hujan n Lama Penyinaran Matahari
+    If TimeIntoInterval (0,86400,Sec) Then 'Reset pada jam 00 menit 00 detik 00
+      PR_meas = 0        'Takaran hujan = 0
+      PR_meas_Total = 0  'Jumlah takaran hujan = 0
+      SR_LamaSinar_Sec = 0
+    EndIf
+
+
+    SW12(SW12_2,1)
+    SW12(SW12_1,1)
+
+
+    If seconds = 0 Then
+      DataTrigger = True
+    EndIf
+
+
+    If seconds = 0 Then
+      DataTrigger2 = True
+    EndIf
+
+
+    If minutes = 0 AND seconds = 0 Then
+      NTPTrigger = True
+    EndIf
+
+  NextScan
+
+  SlowSequence
+  Do
+
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' K I R I M   D A T A
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    If DataTrigger = True Then
+      DataTrigger = False
+      GetRecord (menitan_out(),menitan,1)
+      avTA_out = FormatFloat (menitan_out(1),"%1.1f")
+      avRH_out = FormatFloat (menitan_out(2),"%1.1f")
+      avPA_out = FormatFloat (menitan_out(3),"%1.1f")
+      avSR_out = FormatFloat (menitan_out(4),"%1.1f")
+      avWS_out = FormatFloat (menitan_out(5),"%1.1f")
+      avWD_out = FormatFloat (menitan_out(6),"%1.0f")
+      avWT_out = FormatFloat (menitan_out(8),"%1.1f")
+      avWL_Total  = FormatFloat (menitan_out(10),"%1.3f")
+      tot_ch_out = FormatFloat (menitan_out(12),"%1.1f")
+      avWSmax_out = FormatFloat (menitan_out(15), "%1.1f")
+      avTAmax_out = FormatFloat (menitan_out(17), "%1.1f")
+      avTAmin_out = FormatFloat (menitan_out(18), "%1.1f")
+      avSRmax_out = FormatFloat (menitan_out(20), "%1.1f")
+      avWS_Knot_out = FormatFloat (menitan_out(13),"%1.1f")
+      avWSmax_Knot_out = FormatFloat (menitan_out(16),"%1.1f")
+
+      AWSC_HTTP_Header = ""
+      AWSCdatetime = days&months&years&hours&minutes&"00"
+      AWSC_Send_Data = "http://202.90.198.212/logger/aaws.php?dat="&idaws&";"&AWSCdatetime&";"&avWS_out&";"&avWD_out&";"&avTA_out&";"&avRH_out&";"&avPA_out&";"&tot_ch_out&";"&avSR_out&";0;"&avWT_out&";"&avWL_Total&";"&avWSmax_out&";"&avTAmax_out&";"&avTAmin_out&";"&avSRmax_out
+      AWSC_get_success=HTTPGet(AWSC_Send_Data,AWSC_HTTP_Response,AWSC_HTTP_Header)
+
+      AWSR_HTTP_Header = ""
+      AWSRdatetime = years&"-"&months&"-"&days&" "&hours&":"&minutes&":00"
+      AWSR_urls = "http://202.90.199.132:5443/do-post/aws"
+      AWSR_Send_Data = "$ "&id&" "&AWSRdatetime&" "&avWS_out&" "&avWD_out&" "&avTA_out&" "&avRH_out&" "&avPA_out&" "&tot_ch_out&" "&avSR_out&" 0 "&avWT_out&" "&avWL_Total&" "&avWSmax_out&" "&avTAmax_out&" "&avTAmin_out&" "&avSRmax_out
+      AWSR_get_success=HTTPPost(AWSR_urls,AWSR_Send_Data,AWSR_HTTP_Response,AWSR_HTTP_Header,,,,,5000)
+
+
+      dataString1 = "aws_data,station_id=STA2080,station_name=AWS_Maritim_Serang,province=banten temperature=" & avTA_out & ",humidity=" & avRH_out & ",pressure=" & avPA_out & ",solar_radiation=" & avSR_out & ",wind_speed=" & avWS_out & ",wind_direction=" & avWD_out & ",water_temperature=" & avWT_out & ",water_level=" & avWL_Total
+      dataString2 = ",total_ch=" & tot_ch_out & ",wind_speed_max=" & avWSmax_out & ",temperature_max=" & avTAmax_out & ",temperature_min=" & avTAmin_out & ",solar_radiation_max=" & avSRmax_out & ",longitude=" & LONGITUDE & ",latitude=" & LATITUDE & ",lit_battery=" & Lithium_Battery& ",battery=" &batt_volt& ",panel_temp=" &PTemp
+      dataString3 = ",wind_speed_knot=" & avWS_Knot_out
+      dataString4 = " " & NanosecondTimestamp
+
+      dataString = dataString1 & dataString2 & dataString3 & dataString4
+
+      HTTPPost(serverUrl,dataString,influx_HTTP_Response,authHeader,,,,,5500)
+
+    EndIf
+  Loop
+
+
+  SlowSequence
+  Do
+    If NTPTrigger = True Then
+      NTPTrigger = False
+      NetworkTimeProtocol("ntp.bmkg.go.id",0,1000)
+    EndIf
+  Loop
+
+  SlowSequence
+  Do
+    If DataTrigger2 = True Then
+      DataTrigger2 = False
+      GetRecord (power(),PowerCondition,1)
+      avbattv_out = FormatFloat (power(1),"%1.2f")
+      avbatti_out = FormatFloat (power(2),"%1.2f")
+      avloadi_out = FormatFloat (power(3),"%1.2f")
+      avchginv_out = FormatFloat (power(4),"%1.2f")
+      avchgini_out = FormatFloat (power(5),"%1.2f")
+      avchgtempc_out = FormatFloat (power(6),"%1.2f")
+      avchgstate_out = FormatFloat (power(7),"%1.0f")
+      avchgsource_out  = FormatFloat (power(8),"%1.0f")
+      avchkbatt_out = FormatFloat (power(9),"%1.0f")
+
+      dataString1 = "aws_data,station_id=STA2080,station_name=AWS_Maritim_Serang,province=banten battv=" & avbattv_out & ",batti=" & avbatti_out & ",loadi=" &  avloadi_out & ",chginv=" & avchginv_out & ",chgini=" & avchgini_out & ",chgtempc=" & avchgtempc_out & ",chgstate=" & avchgstate_out & ",chgsource=" & avchgsource_out
+      powerdata2 = ",chkbatt=" & avchkbatt_out
+      powerdata3 = " " & NanosecondTimestamp
+
+      powerdata = powerdata1 & powerdata2 & powerdata3
+
+      HTTPPost(serverUrl,powerdata,influx_HTTP_Response_power,authHeader,,,,,5500)
+
+    EndIf
+  Loop
+
+EndProg
+
+           

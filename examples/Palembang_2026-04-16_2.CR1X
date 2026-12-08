@@ -1,0 +1,585 @@
+'*****************************************************************************
+'CR1000X Series Datalogger
+'Date Calibration     : 27/07/2024
+'Calibrator	          : Aliya, Rizki, Irwan
+'date of modification : 14/04/2021
+'program author       : irm, bmkg
+'programmer           : Azka, Nicholas, Indah 
+'keterangan           : - Pengembangan untuk program AWS Digitalisasi CR1000X
+'                       - Aplikasi Web Digitalisasi Manvis
+'*****************************************************************************
+
+'WIRING DIAGRAM ##############################################################
+'+=============+=================+==================+
+'| Wire Colour | Function        |CR1000X Connection|	
+'+=============+=================+==================+
+'| WIND SENSOR (Ultrasonic)                         |                                          
+'+-------------+-----------------+------------------+
+'| Vaisala - WMT700 (RS232)                         |
+'+-------------+-----------------+------------------+
+'| Red         | PWR             | 12V              |  
+'| Black       | PWR Ground      | G                |
+'| White (RxD) | TXD             | C5               |
+'| Green (TxD) | RXD             | C6               |
+'| Shield      | Serial Ground   | SG               |  
+'+-------------+-----------------+------------------+
+'| GILL - WIMDSONIC Option 1 (RS232)                      |
+'+-------------+-----------------+------------------+
+'| Red         | PWR             | 12V              |  
+'| Black       | PWR Ground      | G                |
+'| Green (TxD) | RXD             | C4               |
+'+=============+=================+==================+
+'| TEMP & RH SENSOR                                 |
+'+-------------+-----------------+------------------+
+'| Vaisala - HMP 155D                               |
+'+-------------+-----------------+------------------+ 
+'| White       | PT100           | DIFF 1 (H)       |  
+'| Green       | PT100           | DIFF 1 (L)       |  
+'| Brown       | RH Signal       | DIFF 2 (H)       |
+'| Pink        | Analog Ground   | DIFF 2 (L)       |
+'| Black       | Shielded        | AG               |
+'| Blue        | Power           | 12V              |
+'| Red         | Power Ground    | G                |
+'+-------------+-----------------+------------------+
+'| Vaisala - HMP 155A                               |
+'+-------------+-----------------+------------------+ 
+'| Blue        | Power           | 12V              |
+'| Red         | Power Ground    | G                |
+'| Yellow      | RH Signal       | SE2    (H)       |yellow
+'| Green       | Analog Ground   | AG     (L)       |green
+'| Putih       | Temp Signal     | SE1    (H)       |orange
+'+=============+=================+==================+
+'| PRESSURE SENSOR (Barometer)                      |
+'+-------------+-----------------+------------------+
+'| Vaisala - PTB330 (RS232)                         |
+'+-------------+-----------------+------------------+
+'| Red         | PWR             | 12V              |			               
+'| Black       | PWR Ground      | G                |			               
+'| Gren        | TXD             | C6               |blue
+'| White       | RXD             | C5               |purple
+'| Shield      | Serial Ground   | SG               |brown
+'+=============+=================+==================+
+'| SOLAR RADIATION (Pyranometer)                    |
+'+-------------+-----------------+------------------+
+'| Kipp&Zonen - SP-Lite 2                           |
+'+-------------+-----------------+------------------+
+'| Red         | Signal          | DIFF 3 (H)       | 
+'| Blue        | Signal Ref      | DIFF 3 (L)       |  
+'+=============+=================+==================+
+'| RAIN GAUGE SENSOR                                |
+'+-------------+-----------------+------------------+
+'| Tipping Bucket - Vaisala                         |
+'+-------------+-----------------+------------------+
+'| Red         | Signal          | P2               |biru 
+'| Black       | Signal Return   | G                |putih strip biru 
+'+=============+=================+==================+
+'| WATER TEMP SENSOR                                |
+'+-------------+-----------------+------------------+
+'| Vaisala - QMT110                                 |
+'+-------------+-----------------+------------------+
+'| Brown |red  | PT100           | IX2              | 
+'| White |white|PT100            | DIFF 8 (H)       |
+'| Black |black| PT100           | DIFF 8 (L)       | h\
+'| Blue  |green| PT100           | IXR              |
+'+-------------+-----------------+------------------+
+'| Campbell - 109SSL                                |
+'+-------------+-----------------+------------------+
+'| Yellow|black| WT Excite       | VX1              |black
+'| Brown |red  | VOUT            | SE8              |red
+'| Purple      | Signal GND      | AG               |hijau
+'| Clear       | Shield          | AG               |white
+'+=============+=================+==================+
+'| WATER LEVEL                                      |
+'+-------------+-----------------+------------------+
+'| Lambrecht - 15235                                |
+'+-------------+-----------------+------------------+
+'| Black       | PWR (8-28V)     | 12V              | 
+'| White       | PWR Ground      | G                |
+'| Red         | Level Sig.      | SE11             |
+'+-------------+-----------------+------------------+
+'| Thies Clima                                      |
+'+-------------+-----------------+------------------+
+'| White | red | PWR (9-28V)     | 12V              |red
+'| Brown |black| PWR Ground      | G                |black
+'| Gray  |green| Level Sig.      | SE7              |green
+'| Pink  |black| Signal GND      | AG               |brown
+'+=============+=================+==================+
+'| WIND SENSOR ORA                                  |
+'+-------------+-----------------+------------------+
+'| Lambrecht - 14594                                |
+'+-------------+-----------------+------------------+
+'| Brown| red  | PWR (4-15V)     | 12V              |red 
+'| White|black | PWR Ground      | G                |black
+'| Blue |Orange| Spd Sig.        | SE3              |orange 
+'| Black|blue  | Signal GND      | AG               |yellow
+'+-------------+-----------------+------------------+
+'| Young - 03002                                    |
+'+-------------+-----------------+------------------+
+'| Brown       | Low-AC Level    | P2               | 
+'| White       | Analog Geound   | AG               |
+'+=============+=================+==================+
+
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' P U B L I C ,   U N I T ,   D A N   D I M E N S I
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+'URL Reststream API Digi v3
+Const apiurl      = "http://192.168.2.10:3127/api/post_data"
+Const http_header = "Authorization: mvsdigi"
+
+'LOGGER
+'=============================================================================
+Public PTemp             'Internal pannel temperature
+Public batt_volt         'Battery voltage
+Public BattV
+Public DataPower As String * 200
+
+'SOLAR REGULATOR CH201
+'Variable for power input monitoring CH201
+Public CH201Data(9)
+'Alias names for array elements
+Alias CH201Data(1) = VBatt     'Battery voltage (Vdc)
+Alias CH201Data(2) = IBatt     'Current (Amps) going into, or out of, the battery
+Alias CH201Data(3) = ILoad     'Current (Amps) going to the load
+Alias CH201Data(4) = BackUp_V  'Voltage (Vdc) coming into the charger on DC IN 1 (PLN)
+Alias CH201Data(5) = Solar_V   'Voltage (Vdc) coming into the charger on DC IN 2 (Solar Panel)
+Alias CH201Data(6) = ChgTempC  'Charger temperature (Celcius)
+Alias CH201Data(7) = ChgState  'Charging state:
+' -1 = Regulator Fault
+' 0 = No Charge
+' 1 = Current Limited
+' 2 = Cycle Charging
+' 3 = Float Charging
+Public Chg_State_txt As String
+Alias CH201Data(8) = ChgSource 'Charging source:
+' 0 = None
+' 1 = DC In 1
+' 2 = DC IN 2
+Alias CH201Data(9) = ChkBatt  'Check battery error:
+' 0 = Normal
+' 1 = Check Battery
+Public Ck_Batt_txt As String
+
+Units BattV = Volts
+Units PTemp = Deg C
+Units VBatt = V
+Units IBatt = A
+Units ILoad = A
+Units BackUp_V = V
+Units Solar_V = V
+Units ChgTempC = Deg C
+Units ChgState = code
+Units ChgSource = code
+Units ChkBatt = code
+
+'WIND SENSOR 
+'=============================================================================
+'VAISALA WMT700_______________________________________________________________
+'Const WMTPORT = ComC3     'ComPort For WMT700
+'Public Sonic As String * 100
+'Public WMT700(4)         'Address Ultrasonic Sensor
+'Alias WMT700(1)=WS_meas  'Wind speed dari sensor
+'Alias WMT700(2)=WD_meas  'Wind direction dari sensor
+'Public WS                
+'Public WD
+'Public UNR As Long
+
+'GILL WINDSONIC 75____________________________________________________________
+Const GILLPORT = ComC3
+Public SGILL As String * 100
+Public SGILLA(15) As String
+Alias SGILLA(2) = WS_meas
+Alias SGILLA(1) = WD_meas
+Public WS
+Public WD
+Public WS_meas_cal
+Public WD_meas_cal
+Public WS_Corr 
+Public UNR As Long
+
+Units WS = m/s           'm/s satuan dari pembacaan sensor
+Units WD = deg           'degrees satuan dari pembacaan sensor
+
+'TEMP & RH SENSOR
+'=============================================================================
+Public TA_meas           'Temperature dari sensor 
+Public RH_meas           'Relative Humidity dari sensor
+Public TA
+Public RH
+Public TA_meas_cal
+Public RH_meas_cal
+Public TA_Corr
+Public RH_Corr
+
+Units TA = degC     '
+Units RH = %        '
+
+'Public TA_Rs, TA_RsRo
+Const Ro = 100
+
+'PRESSURE SENSOR
+'=============================================================================
+Const PTBPORT = ComC5    'ComPort For PTB
+Public SPTB As String * 100
+Public SPTBA(3) As String * 10
+Public NR As Long
+
+Public PA_meas           'Barometer dari sensor
+Public PA_meas_cal
+Public PA_Corr
+Public PA
+ 
+Units PA = mbar
+
+'SOLAR RADIATION SENSOR
+'=============================================================================
+Public SR_meas           'Solar Radiation dari sensor
+Public SR_meas_cal
+Public SR_Corr
+Public SR
+
+Units SR = W/m2
+
+Public SR_Sensitivitas
+Public SR_Multiplier
+
+'RAIN GAUGE SENSOR
+'=============================================================================
+Public PR_meas           'Hujan dari sensor (sesaat)
+Public PR_meas_Total     'Formula total hujan 24 jam
+Public PR
+
+Units PR_meas = mm       '
+Units PR_meas_Total = mm '
+
+'WATER TEMP
+'=============================================================================
+Public WT_meas           'Suhu air dari sensor (sesaat)
+Public WT_meas_cal
+Public WT_Corr
+Public WT
+
+Units WT = degC          '
+
+Public WT_RsRo
+
+'WATER LEVEL
+'=============================================================================
+Public WL_meas           'Tinggi air dari sensor (sesaat)
+'Public WL_Sensor
+Public WL_meas_cal
+Public WL_Corr
+Public WL
+
+Dim WL_Sensor1
+Dim WL_Hookgauge
+
+Units WL = mm            '
+
+'WIND ORA
+'=============================================================================
+Public ORA_meas          'angin dari sensor (sesaat)
+Public ORA_meas_cal
+Public ORA_Corr
+Public ORA
+
+Units ORA = m/s          '
+
+'DATA OUTPUT
+'=============================================================================
+Const CRLF=CHR(13)+CHR(10)
+Public DataTrigger As Boolean
+Public time (9)
+Public days As String, months As String, years As String
+Public hours As String, minutes As String, seconds As String
+Public http_post_response As String * 200
+Public OS As String * 200
+
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' T A B E L
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+'TABEL STREAMING =============================================================
+
+DataTable(minute,True,-1)
+  DataInterval(0,1,Min,10)
+  Average(1,TA_meas_cal,FP2,False)                '1
+  Average(1,RH_meas_cal,FP2,False)                '2
+  Average(1,PA_meas_cal,IEEE4,False)              '3
+  Average(1,SR_meas_cal,FP2,False)                '4
+  Average(1,WL_meas_cal,FP2,False)                '5
+  Sample(1,PR_meas,FP2,False)                     '6
+  Sample(1,PR_meas_Total,FP2,False)               '7
+  Average(1,ORA_meas_cal,FP2,False)               '8
+  Average(1,WT_meas_cal,FP2,False)                '9
+  Sample(1,WD_meas_cal,FP2,False)                 '10
+  Sample(1,WS_meas_cal,FP2,False)                 '11
+EndTable
+
+DataTable(PowerCondition,True,-1)
+  DataInterval(0,1,Min,10)
+  Average(1,BattV,FP2,False)                  '1
+  Average(1,PTemp,FP2,False)                  '2
+  Average(1,VBatt,FP2,False)                '3
+  Average(1,IBatt,FP2,False)           '4
+  Average(1,ILoad,FP2,False)           '5
+  Average(1,BackUp_V,FP2,False)                 '6
+  Average(1,Solar_V,FP2,False)                 '7
+  Average(1,ChgTempC,FP2,False)               '8
+  Sample(1,ChgState,FP2,False)                '9
+  Sample(1,ChgSource,FP2,False)               '10
+  Sample(1,ChkBatt,FP2,False)                 '11
+EndTable
+
+'#############################################################################
+'####################  P R O G R A M   U T A M A  ############################
+'#############################################################################
+
+BeginProg
+
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' L O G G E R
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+'1. OPEN PORT COM
+'=============================================================================
+    SerialOpen (ComC1,9600,0,0,500)  ' Untuk HandyPort
+    'SerialOpen (ComC7,9600,0,0,100)
+    'SerialOpen (WMTPORT,9600,0,0,500) 'aktifkan salah satu wind yang digunakan
+    SerialOpen (GILLPORT,9600,3,0,500,4) 'aktifkan salah satu wind yang digunakan #GILLPORT = C3/C4 ()
+    SerialOpen (PTBPORT,9600,0,0,500) 'PTBPORT Port C5/C6
+
+'2. SET WAKTU PENGULANGAN PEMBACAAN PROGRAM
+'=============================================================================
+    Const scan_rate = 3           'Kecepatan pengulangan
+    Scan(scan_rate,Sec,5,0)       'Start scan
+
+'3. PEMECAHAN UNSUR WAKTU
+'=============================================================================
+    RealTime (time())
+    days = FormatFloat (time(3),"%02.0f")
+    months = FormatFloat (time(2),"%02.0f")
+    years = FormatFloat (time(1),"%02.0f")
+    hours = FormatFloat (time(4),"%02.0f")
+    minutes = FormatFloat (time(5),"%02.0f")
+    seconds = FormatFloat (time(6),"%02.0f")
+
+'4. LAIN-LAIN
+'=============================================================================
+    PanelTemp (PTemp,250)
+    Battery (batt_volt)
+    BattV = Round(batt_volt,1)
+    
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' W I N D
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+'============================================================================= 
+   'Correction
+    WS_Corr = 0'0.081
+
+'VAISALA WMT700 OUTPUT SERIAL_________________________________________________   
+    'SerialInRecord(WMTPORT,Sonic,42,0,35,UNR,01)
+    'SplitStr (WMT700(),Sonic,"",4,0)
+    'WD = Round(WD_meas,-1)
+    'WS = Round(WS_meas,1)
+'============================================================================= 
+'GILL WINDSONIC 75 OUTPUT SERIAL______________________________________________   
+    'SerialInRecord(GILLPORT,SGILL,&h02,0,&h0D0A,UNR,01)
+    'SerialInRecord(GILLPORT,SGILL,2,0,13,UNR,01)
+    SerialInRecord(GILLPORT,SGILL,&h02,0,&h0D0A,UNR,01)
+    'SplitStr (SGILLA(),SGILL,",",15,4)
+    SplitStr (SGILLA(),SGILL,",",4,4)
+    WD_meas_cal = WD_meas
+    WS_meas_cal = WS_meas + WS_Corr
+    WD = Round(WD_meas_cal,-1)
+    WS = Round(WS_meas_cal*0.5,1)
+'=============================================================================
+'LAMBRECTH WSWD OUTPUT VOLTAGE 0-5 VOLT_______________________________________    
+     'VoltDiff(WS_meas,1,mv5000,1,True,0,_50Hz,0.013,0)
+     'VoltDiff(WD_meas,1,mV5000,2,True,0,_50Hz,0.072,0)
+     'WD = Round(WD_meas,-1) 
+     'WS = Round(WS_meas,1)
+'=============================================================================
+ 
+    If WS_meas <= 0.2 Then WS_meas = 0  'jika output nilai default, dijadikan 0 (nol)
+    If WD >= 360 OR WD <0 Then WD = 0 'Correction for wind direction.
+    If WD = NAN Then WD = 0
+    If WS_meas = NAN Then WS_meas = 0
+    
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' T E M P   &   R H
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+   'Correction
+    TA_Corr = 0
+    RH_Corr = 0
+
+    'AKTIFKAN JIKA MENGGUNAKAN SENSOR TEMPRH PASIF HMP155D
+    'Resistance(TA_Rs,1,mV200,1,Ix1,1,1000,True,True,0,250,1.0,0)
+    'TA_RsRo = TA_Rs / Ro
+    
+    'PRTCalc(TA_meas,1,TA_RsRo,1,1.0,0)
+    ''TA = Round(TA_meas,1)
+    'VoltDiff (TA_meas,1,mV5000,1,True,0,50,0.028,-80)
+    'VoltDiff (TA_meas,1,AutoRange,1,True,0,50,0.028,-80)
+    VoltDiff (TA_meas,1,AutoRange,1,True,0,50,0.02,-40)
+    'VoltSe (TA_meas,1,mV1000,1,True,0,_50Hz,0.1,-40)    
+    'VoltSe (TA_meas,1,mV5000,1,True,0,50,0.028,-80)    
+    TA_meas_cal = TA_meas + TA_Corr
+    TA = Round(TA_meas_cal,1)
+    
+    VoltDiff (RH_meas,1,mV5000,2,True,0,50,0.02,0)
+    'VoltSe (RH_meas,1,mV1000,2,True,0,_50Hz,0.1,0)
+    'VoltSe (RH_meas,1,mV5000,2,True,0,50,0.02,0)
+    RH_meas_cal = RH_meas + RH_Corr
+    RH = Round(RH_meas_cal,0)
+    If RH<0 Then RH_meas=0
+    If RH>100 Then RH_meas=100
+	  
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' P R E S S U R E
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+   'Correction
+    PA_Corr = 0
+
+    SerialInRecord(PTBPORT,SPTB,1,0,3,NR,00) ' PTBPORT C5/C6 mengikuti diatas
+    SplitStr (SPTBA(),SPTB,CHR(32),3,0)
+    'VoltDiff (PA_meas,1,mV5000,5,True,0,_50Hz,0.12,500)
+    PA_meas=SPTBA(3)      ' Convert ASCII to float
+    PA_meas = Round(PA_meas,1)
+    PA_meas_cal=PA_meas + PA_Corr
+    PA = Round(PA_meas_cal,1)
+
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' S O L A R   R A D I A T I O N
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    'Correction
+    SR_Corr = 0
+    
+   'Input sensitifitas sensor (pastikan merubah sesuai sensor yang digunakan)
+   'SR_Sensitivitas= 64.8  'microV/W.m-2
+    SR_Sensitivitas= 69  'microV/W.m-2
+
+   'Hitung Multiplier
+    SR_Multiplier=1000/SR_Sensitivitas
+
+   'Baca Data Sensor
+	  VoltDiff (SR_meas,1,mV200,3,True,0,_50Hz,SR_Multiplier,0) 
+    SR_meas_cal = SR_meas + SR_Corr
+    SR = Round(SR_meas_cal,1)
+    If SR < 30 Then SR = 0
+    
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' R A I N
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+   'Baca Data Sensor
+    PulseCount (PR_meas,1,P1,1,0,0.2,0)
+    PR = Round(PR_meas,1)
+
+    'Hujan Total
+    PR_meas_Total = PR_meas + PR_meas_Total  'Penjumlahan jurah hujan
+    
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' W A T E R   T E M P 
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    'Correction
+    WT_Corr = 0 '-0.54    
+    
+    BrHalf4W(WT_RsRo,1,mV1000,mV1000,5,Vx3,1,4000,True,True,0,50,1.0,0)
+    PRTCalc(WT_meas,1,WT_RsRo,0,1.0,0)    
+    'Therm109(WT_meas,1,9,Vx3,0,50,1,0)
+    WT_meas_cal = WT_meas + WT_Corr
+    WT = Round(WT_meas_cal,1)
+    
+    'Therm109(WT_meas,1,8,Vx1,0,_50Hz,1.0,0.0)
+	  'WT = Round(WT_meas,1)
+
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' W A T E R   L E V E L
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    'Correction
+    WL_Corr = 0
+
+   'Baca Sensor
+    'Thies clima 0-5VDC
+    'VoltSe(WL_meas,1,mV5000,15,True,0,_50Hz,0.02,0)  
+    VoltDiff(WL_meas,1,mV5000,4,True,0,50,0.02,0)
+
+    'Thies Clima 0-20mA
+    'CurrentSE(WL_meas,1,mv200,RG1,True,0,50,5,0)
+
+    WL_meas_cal = WL_meas + WL_Corr
+    WL = 100 - Round(WL_meas_cal,1)
+
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+' W I N D   E V A P O R A T I O N
+'@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+'============================================================================= 
+    'Correction
+    ORA_Corr = 0'0.78
+
+'LAMBRECTH ORA OUTPUT VOLTAGE 0-5 VOLT________________________________________   
+     'VoltSe (ORA_meas,1,mv5000,3,0,0,_50Hz,0.01,0)
+     VoltSe (ORA_meas,1,mV5000,13,0,0,_50Hz,0.0222224,0)
+     
+'============================================================================= 
+'RM YOUNG WIND SPEED ONLY_____________________________________________________    
+    'PulseCount (ORA_meas,1,P2,5,1,0.75,0)
+    ORA_meas_cal = ORA_meas + ORA_Corr
+    If ORA_meas_cal > 0 Then
+      ORA = Round(ORA_meas_cal,1)
+    Else
+      ORA = 0
+    EndIf
+
+
+    '=============================================================================
+    'POWER Cambell CH201
+    SDI12Recorder(CH201Data(),C7,"0","MC!",1,0,-1)
+    
+    If time(6) MOD 3 = 0 Then
+      DataTrigger = True
+    EndIf
+
+    'Reset hujan n Lama Penyinaran Matahari
+    If TimeIntoInterval (0,86400,Sec) Then 'Reset pada jam 00 menit 00 detik 00
+      PR_meas = 0        'Takaran hujan = 0
+      PR_meas_Total = 0  'Jumlah takaran hujan = 0
+    EndIf
+     
+'KIRIM DATA KE TABEL #########################################################
+    CallTable minute
+    CallTable PowerCondition
+
+'SETING ON SW12V #############################################################
+    'SW12(1,1)             'port SW12V 1 ON
+    'SW12(2,1)             'port SW12V 1 ON
+        
+  NextScan
+  SlowSequence
+  Do
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    ' K I R I M   D A T A
+    '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+    'DATA STREAM OUT =============================================================
+    If DataTrigger = True Then
+      DataTrigger = False
+      'OS = avPR+" "+avWT+" "+avTA+" "+avRH+" "+avPA+" "+avWS+" "+avWD+" "+avSR+" "+avWL+" "+avORA+CHR(13)+CHR(10)
+      DataPower = batt_volt+" "+VBatt+" "+IBatt+" "+ILoad+" "+Solar_V+" "+BackUp_V+" "+PTemp
+      'OS = PR+" "+WT+" "+TA+" "+RH+" "+PA+" "+WS+" "+WD+" "+SR+" "+WL+" "+ORA+" "+DataPower+CHR(13)+CHR(10)
+      OS =  PR+" "+WT+" "+TA+" "+RH+" "+PA+" "+WS+" "+WD+" "+SR+" "+WL+" "+ORA+" "+CHR(13)+CHR(10)
+      SerialOut (ComC1,OS,"",0,100)
+
+      HTTPPost (apiurl,OS, http_post_response, http_header,,,,,1000)
+    EndIf
+  Loop
+EndProg
+            
+
+   
+  
+ 
+  
+  
+           

@@ -1,15 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Moon, Sun, Wrench, Boxes, BookOpen, Usb, Info } from 'lucide-react';
+import { Moon, Sun, Wrench, Boxes, BookOpen, Usb, Info, LogOut } from 'lucide-react';
 import Mode1 from './components/Mode1';
 import Mode2 from './components/Mode2';
 import WiringDocViewer from './components/WiringDocViewer';
 import UsbSerialPanel from './components/UsbSerialPanel';
+import LoginScreen from './components/LoginScreen';
 import { Segmented, Toggle } from './components/ui';
 import bmkgLogo from './assets/bmkg_logo.png';
 
 type Mode = 'patch' | 'rebuild' | 'guide' | 'usb';
 
+const AUTH_KEY = 'aws-auth-user';
+
+function readSavedUser(): string | null {
+  try {
+    return sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
+  const [authUser, setAuthUser] = useState<string | null>(() => readSavedUser());
   const [mode, setMode] = useState<Mode>('patch');
   const [guidePage, setGuidePage] = useState(1);
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
@@ -17,6 +29,27 @@ export default function App() {
     document.documentElement.classList.toggle('dark', dark);
     try { localStorage.setItem('aws-theme', dark ? 'dark' : 'light'); } catch { /* abaikan */ }
   }, [dark]);
+
+  const handleLogin = (username: string, remember: boolean) => {
+    try {
+      sessionStorage.setItem(AUTH_KEY, username);
+      if (remember) localStorage.setItem(AUTH_KEY, username);
+      else localStorage.removeItem(AUTH_KEY);
+    } catch { /* abaikan */ }
+    setAuthUser(username);
+  };
+
+  const handleLogout = () => {
+    try {
+      sessionStorage.removeItem(AUTH_KEY);
+      localStorage.removeItem(AUTH_KEY);
+    } catch { /* abaikan */ }
+    setAuthUser(null);
+  };
+
+  if (!authUser) {
+    return <LoginScreen dark={dark} onToggleDark={() => setDark(!dark)} onSuccess={handleLogin} />;
+  }
 
   const openGuide = (page: number) => {
     setGuidePage(page);
@@ -42,9 +75,14 @@ export default function App() {
                 AWS COMPANION GENERATOR <span className="font-semibold text-blue-600 dark:text-sky-400">by IRM</span>
               </span>
             </div>
-            <button onClick={() => setDark(!dark)} className="shrink-0 rounded-lg p-1.5 text-zinc-600 transition hover:bg-black/5 md:hidden dark:text-zinc-300 dark:hover:bg-white/10" aria-label="Ganti tema">
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+            <div className="flex shrink-0 items-center gap-1 md:hidden">
+              <button onClick={() => setDark(!dark)} className="rounded-lg p-1.5 text-zinc-600 transition hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10" aria-label="Ganti tema">
+                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+              <button onClick={handleLogout} className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400" aria-label="Keluar" title="Keluar">
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           <Segmented<Mode>
             className="w-full shrink-0 sm:w-[490px]"
@@ -76,9 +114,18 @@ export default function App() {
                 <p>Semua proses berjalan langsung di browser tanpa koneksi internet. Data program tetap di perangkat Anda, cocok untuk kerja di lokasi AWS maupun kantor.</p>
               </div>
             </div>
-            <div className="flex items-center justify-between rounded-xl bg-black/5 px-3 py-2 dark:bg-white/10">
-              <span className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200">{dark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}{dark ? 'Mode Gelap' : 'Mode Terang'}</span>
-              <Toggle on={dark} onChange={setDark} />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between rounded-xl bg-black/5 px-3 py-2 dark:bg-white/10">
+                <span className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200">{dark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}{dark ? 'Mode Gelap' : 'Mode Terang'}</span>
+                <Toggle on={dark} onChange={setDark} />
+              </div>
+              <button
+                onClick={handleLogout}
+                className="flex w-full items-center justify-between rounded-xl border border-black/10 px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-500/10 dark:border-white/10 dark:text-rose-400"
+              >
+                <span>Keluar ({authUser})</span>
+                <LogOut className="h-4 w-4" />
+              </button>
             </div>
           </aside>
 

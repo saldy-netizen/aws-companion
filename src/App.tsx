@@ -145,6 +145,9 @@ export default function App() {
             </div>
           </main>
         </div>
+        <footer className="no-print border-t border-black/5 bg-white/40 px-4 py-1.5 text-right text-[11px] font-medium text-zinc-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-zinc-400">
+          Created by Yogas @ 2026
+        </footer>
       </div>
     </div>
   );

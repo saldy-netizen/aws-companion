@@ -134,6 +134,9 @@ export default function LoginScreen({
             Masuk
           </Btn>
         </form>
+        <div className="mt-5 border-t border-black/5 pt-3 text-right text-[11px] font-medium text-zinc-500 dark:border-white/10 dark:text-zinc-400">
+          Created by Yogas @ 2026
+        </div>
       </div>
     </div>
   );
